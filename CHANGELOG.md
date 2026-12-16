@@ -1,3 +1,9 @@
+# 0.2.0 (2026-12-16)
+
+### Features
+
+- add deliver policy option for new consumers
+
 # 0.1.0 (2026-11-17)
 
 ### Features
