@@ -247,7 +247,8 @@ export class NatsService implements OnModuleInit, OnModuleDestroy {
         if (
           consumerInfo.config.deliver_subject !== undefined ||
           consumerInfo.config.filter_subject !== jetStreamRegistration.subject ||
-          consumerInfo.config.deliver_policy !== DeliverPolicy.All ||
+          (consumerInfo.config.deliver_policy !== DeliverPolicy.All &&
+            consumerInfo.config.deliver_policy !== DeliverPolicy.New) ||
           consumerInfo.config.ack_policy !== AckPolicy.Explicit
         ) {
           throw new InternalServerErrorException(
@@ -258,7 +259,7 @@ export class NatsService implements OnModuleInit, OnModuleDestroy {
         await jetStreamManager.consumers.add(streamName, {
           durable_name: jetStreamRegistration.durableName,
           ack_policy: AckPolicy.Explicit,
-          deliver_policy: DeliverPolicy.All,
+          deliver_policy: this.natsModuleOptions.consumerDeliverPolicy ?? DeliverPolicy.All,
           filter_subject: jetStreamRegistration.subject,
         });
       }

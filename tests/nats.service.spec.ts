@@ -71,9 +71,11 @@ describe('NatsService', () => {
   const createContext = ({
     jetStreamMessages = [],
     existingConsumerConfig = null,
+    consumerDeliverPolicy,
   }: {
     jetStreamMessages?: ReturnType<typeof createJetStreamMessage>[];
     existingConsumerConfig?: Record<string, unknown> | null;
+    consumerDeliverPolicy?: typeof DeliverPolicy.All | typeof DeliverPolicy.New;
   } = {}) => {
     const streamConnection = createNatsConnection();
     const natsConnection = createNatsConnection();
@@ -115,7 +117,7 @@ describe('NatsService', () => {
     vi.mocked(jetstreamManager).mockResolvedValue(jetStreamManager as never);
     vi.mocked(jetstream).mockReturnValue(jetStreamClient as never);
 
-    const natsService = new NatsService(natsModuleOptions);
+    const natsService = new NatsService({ ...natsModuleOptions, consumerDeliverPolicy });
     createdNatsServices.push(natsService);
 
     return { natsService, streamConnection, natsConnection, consumerMessages, jetStreamClient, jetStreamManager };
@@ -202,6 +204,21 @@ describe('NatsService', () => {
     expect(handledEvents).toEqual([{ payload: { userId: 5 }, subject: userRemovedSubject }]);
   });
 
+  it('creates the pull consumer with the configured deliver policy', async () => {
+    const context = createContext({ consumerDeliverPolicy: DeliverPolicy.New });
+
+    await context.natsService.onModuleInit();
+    await registerUserRemovedHandler(context.natsService, () => undefined);
+    await context.natsService.startJetStreamConsumers();
+
+    expect(context.jetStreamManager.consumers.add).toHaveBeenCalledWith('main-events-stream', {
+      durable_name: userRemovedDurableName,
+      ack_policy: AckPolicy.Explicit,
+      deliver_policy: DeliverPolicy.New,
+      filter_subject: userRemovedSubject,
+    });
+  });
+
   it('acknowledges the message after the handler finishes', async () => {
     const handlingSteps: string[] = [];
     const jetStreamMessage = createJetStreamMessage({ userId: 5 });
@@ -247,6 +264,63 @@ describe('NatsService', () => {
 
     expect(context.jetStreamManager.consumers.add).not.toHaveBeenCalled();
     expect(context.jetStreamClient.consumers.get).toHaveBeenCalledWith('main-events-stream', userRemovedDurableName);
+  });
+
+  it('reads from an existing pull consumer created with DeliverPolicy.New', async () => {
+    const context = createContext({
+      existingConsumerConfig: {
+        filter_subject: userRemovedSubject,
+        deliver_policy: DeliverPolicy.New,
+        ack_policy: AckPolicy.Explicit,
+      },
+    });
+
+    await context.natsService.onModuleInit();
+    await registerUserRemovedHandler(context.natsService, () => undefined);
+    await context.natsService.startJetStreamConsumers();
+
+    expect(context.jetStreamManager.consumers.add).not.toHaveBeenCalled();
+    expect(context.jetStreamClient.consumers.get).toHaveBeenCalledWith('main-events-stream', userRemovedDurableName);
+  });
+
+  it('reads from an existing DeliverPolicy.All consumer when DeliverPolicy.New is configured', async () => {
+    const context = createContext({
+      consumerDeliverPolicy: DeliverPolicy.New,
+      existingConsumerConfig: {
+        filter_subject: userRemovedSubject,
+        deliver_policy: DeliverPolicy.All,
+        ack_policy: AckPolicy.Explicit,
+      },
+    });
+
+    await context.natsService.onModuleInit();
+    await registerUserRemovedHandler(context.natsService, () => undefined);
+    await context.natsService.startJetStreamConsumers();
+
+    expect(context.jetStreamManager.consumers.add).not.toHaveBeenCalled();
+    expect(context.jetStreamClient.consumers.get).toHaveBeenCalledWith('main-events-stream', userRemovedDurableName);
+  });
+
+  it('does not read from a pull consumer with another deliver policy', async () => {
+    const context = createContext({
+      existingConsumerConfig: {
+        filter_subject: userRemovedSubject,
+        deliver_policy: DeliverPolicy.Last,
+        ack_policy: AckPolicy.Explicit,
+      },
+    });
+
+    await context.natsService.onModuleInit();
+    await registerUserRemovedHandler(context.natsService, () => undefined);
+    await context.natsService.startJetStreamConsumers();
+
+    expect(context.jetStreamManager.consumers.add).not.toHaveBeenCalled();
+    expect(context.jetStreamClient.consumers.get).not.toHaveBeenCalled();
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      'JetStream subscription failed, retry scheduled',
+      userRemovedSubject,
+      expect.any(InternalServerErrorException),
+    );
   });
 
   it('does not read from a push consumer with the same durable name', async () => {

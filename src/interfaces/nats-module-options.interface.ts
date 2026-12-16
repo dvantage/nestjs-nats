@@ -1,3 +1,5 @@
+import type { DeliverPolicy } from '@nats-io/jetstream';
+
 import type { NatsStreamOptionsInterface } from './nats-stream-options.interface.js';
 
 export interface NatsModuleOptionsInterface {
@@ -7,6 +9,7 @@ export interface NatsModuleOptionsInterface {
   maxReconnectAttempts: number;
   streams: NatsStreamOptionsInterface[];
   durablePrefix: string;
+  consumerDeliverPolicy?: typeof DeliverPolicy.All | typeof DeliverPolicy.New;
   eventErrorMessage: string;
   sendMessageErrorMessage: string;
   sendMessageByBuilderErrorMessage: string;

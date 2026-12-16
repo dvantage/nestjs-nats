@@ -35,6 +35,7 @@ The module is global: `NatsService` and `NatsTransportService` can be injected a
 | `maxReconnectAttempts` | reconnect attempts of the JetStream connection |
 | `streams` | streams created at startup; an existing stream gets the missing subjects |
 | `durablePrefix` | prefix of the durable consumer names |
+| `consumerDeliverPolicy` | where a new durable consumer starts reading: `DeliverPolicy.All` (default) from the oldest message the stream keeps, `DeliverPolicy.New` from the first message published after the consumer is created |
 | `eventErrorMessage` | text of the `HttpException` thrown by `emitEvent` |
 | `sendMessageErrorMessage` | text of the `HttpException` thrown by `sendMessage` |
 | `sendMessageByBuilderErrorMessage` | text of the `HttpException` thrown by `sendMessageByBuilder` |
@@ -55,9 +56,9 @@ export class TransportEventsController {
 }
 ```
 
-- Every `@JetStreamEvent` method of a controller gets a durable pull consumer `<durablePrefix>-<subject with dots replaced by underscores>` with `DeliverPolicy.All` and `AckPolicy.Explicit`.
+- Every `@JetStreamEvent` method of a controller gets a durable pull consumer `<durablePrefix>-<subject with dots replaced by underscores>` with `AckPolicy.Explicit` and the deliver policy of `consumerDeliverPolicy`.
 - The handler receives the payload and a `JetStreamEventContextInterface` context with the subject. The message is acknowledged after the handler resolves; an error thrown by the handler terminates the message without redelivery.
-- An existing consumer with the same name and another configuration, a push consumer included, is not used.
+- An existing pull consumer with the same name is used when its deliver policy is `DeliverPolicy.All` or `DeliverPolicy.New`. An existing consumer with another configuration, a push consumer included, is not used.
 - Guards, filters, pipes and interceptors of NestJS do not run for these handlers: the library calls the controller method directly.
 - Reading starts only when the application calls `startJetStreamConsumers()`, for example after `listen()`:
 
